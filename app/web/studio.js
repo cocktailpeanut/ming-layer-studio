@@ -16,7 +16,7 @@ let config,
   pasteTimer
 const undo = [],
   redo = []
-const idleHint = "Space + drag to pan · / for commands"
+const idleHint = "Drag empty space to pan · Shift-drag to select · / for commands"
 const editable = (target) => target.closest?.("input,textarea,select,[contenteditable=true]")
 const enabled = () => ready && !busy
 function status(message, error = false) {

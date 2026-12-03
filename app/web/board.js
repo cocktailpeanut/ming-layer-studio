@@ -392,40 +392,39 @@ export class Board {
       this.events.dismiss()
       const p = this.local(e),
         wp = this.world(p),
-        pan = this.space || e.button === 1,
-        frame = pan ? null : this.frameAt(p)
+        panAnywhere = this.space || e.button === 1,
+        frame = panAnywhere ? null : this.frameAt(p)
       const b = this.selection,
         corner = b && this.screen({ x: b.x + b.w, y: b.y + b.h })
       const resize =
-        !pan &&
+        !panAnywhere &&
+        !e.shiftKey &&
         !frame &&
         this.selected.length === 1 &&
         !this.frame &&
         corner &&
         Math.hypot(p.x - corner.x, p.y - corner.y) < 10
-      const hit = pan || frame || resize ? null : this.hit(wp)
+      const hit = panAnywhere || frame || resize ? null : this.hit(wp)
+      const background = !panAnywhere && !frame && !resize && !hit
+      const marquee = !panAnywhere && !frame && e.shiftKey
       if (frame)
         this.select(
           this.members(frame).map((o) => o.id),
           frame.id,
         )
-      else if (hit) {
-        if (e.shiftKey)
-          this.select(
-            this.selected.includes(hit.id)
-              ? this.selected.filter((id) => id !== hit.id)
-              : [...this.selected, hit.id],
-          )
-        else if (!this.selected.includes(hit.id) || this.frame) this.select([hit.id])
-      } else if (!resize && !pan && !e.shiftKey) this.select()
+      else if (hit && !marquee && (!this.selected.includes(hit.id) || this.frame))
+        this.select([hit.id])
       this.last = wp
       this.drag = {
         pointer: e.pointerId,
         a: p,
         b: p,
-        pan,
+        pan: panAnywhere || (background && !marquee),
         resize,
-        marquee: !pan && !hit && !frame && !resize,
+        marquee,
+        background,
+        toggle: marquee && hit?.id,
+        touchDown: background && e.pointerType === "touch" ? e.timeStamp : null,
         frame: frame && { ...frame },
         camera: { ...this.camera },
         base: this.items.map((o) => ({ ...o })),
@@ -440,7 +439,7 @@ export class Board {
       if (!d) {
         const last = this.world(p)
         this.last = last
-        el.style.cursor = this.space ? "grab" : this.hit(last) ? "grab" : "default"
+        el.style.cursor = e.shiftKey && !this.space ? "crosshair" : "grab"
         return
       }
       if (d.pointer !== e.pointerId) return
@@ -451,6 +450,11 @@ export class Board {
       if (!d.moved && Math.hypot(dx, dy) < 3) return
       if (!d.moved) {
         d.moved = true
+        if (d.touchDown !== null && e.timeStamp - d.touchDown >= 450) {
+          d.marquee = true
+          d.pan = false
+        }
+        el.style.cursor = d.marquee ? "crosshair" : "grabbing"
         if (!d.pan && !d.marquee) {
           this.events.checkpoint()
           if (!d.frame && !d.resize) {
@@ -488,7 +492,15 @@ export class Board {
     const end = (e) => {
       const d = this.drag
       if (!d || e.pointerId !== d.pointer) return
-      if (d.marquee && d.moved) {
+      if (!d.moved && e.type === "pointerup") {
+        if (d.toggle)
+          this.select(
+            this.selected.includes(d.toggle)
+              ? this.selected.filter((id) => id !== d.toggle)
+              : [...this.selected, d.toggle],
+          )
+        else if (d.background && !d.marquee) this.select()
+      } else if (d.marquee && d.moved && e.type === "pointerup") {
         const a = this.world(d.a),
           b = this.world(d.b),
           rect = {
@@ -507,6 +519,7 @@ export class Board {
       }
       this.last = this.world(d.b)
       this.drag = null
+      el.style.cursor = e.shiftKey && !this.space ? "crosshair" : "grab"
       this.draw()
       if (d.moved && !d.marquee) {
         if (!d.pan && !d.frame) this.settle(this.items)
@@ -521,11 +534,37 @@ export class Board {
       if (f) this.focus(f)
       else if (!this.hit(this.world(p))) this.events.add()
     })
+    // Safari on macOS reports trackpad pinches as gesture events. Touchscreens
+    // already have a two-pointer handler; Chromium and Firefox send Ctrl+wheel.
+    let gestureZoom = null
+    el.addEventListener("gesturestart", (e) => {
+      if (touches.size || this.drag || !this.events.enabled()) return
+      e.preventDefault()
+      gestureZoom = this.camera.z
+    }, { passive: false })
+    el.addEventListener("gesturechange", (e) => {
+      if (gestureZoom === null) return
+      e.preventDefault()
+      this.zoomAt(this.local(e), (gestureZoom * e.scale) / this.camera.z)
+    }, { passive: false })
+    el.addEventListener("gestureend", () => { gestureZoom = null })
     el.addEventListener(
       "wheel",
       (e) => {
+        if (!this.events.enabled()) return
         e.preventDefault()
-        if (!this.drag) this.zoomAt(this.local(e), Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025))
+        if (this.drag || pinch || gestureZoom !== null) return
+        const mode = e.deltaMode
+        const dx = e.deltaX * (mode === 1 ? 16 : mode === 2 ? el.clientWidth : 1)
+        const dy = e.deltaY * (mode === 1 ? 16 : mode === 2 ? el.clientHeight : 1)
+        const p = this.local(e)
+        if (e.ctrlKey || e.metaKey) this.zoomAt(p, Math.exp(-clamp(dy, -120, 120) * 0.01))
+        else {
+          this.camera.x -= dx
+          this.camera.y -= dy
+          this.events.changed()
+        }
+        this.last = this.world(p)
       },
       { passive: false },
     )

@@ -12,7 +12,9 @@ Choose **Install** once, then **Start** and **Open Studio**. The three model fil
 
 Drop or paste a PNG, JPEG or WebP onto the canvas. Select the image and press **Enter** to split it with Ming. Double-click empty space to add a background. Drag a layer onto it, or copy and paste the layer. **Try the room study** opens a room and a shoreline with a prepared six-layer split. Choose **Run live split** on the room to run the model yourself.
 
-Drag a selection box around objects and type **frame** to keep them together. Double-click the frame name to focus it and press **Enter** to export the composition as a PNG. Use **download original layer** for the full-size model output or **download layers** for the original ZIP. Space-drag pans the canvas, the wheel zooms, and two fingers pan or zoom on touchscreens.
+Shift-drag a selection box around objects and type **frame** to keep them together. Double-click the frame name to focus it and press **Enter** to export the composition as a PNG. Use **download original layer** for the full-size model output or **download layers** for the original ZIP.
+
+Drag empty space to pan, or hold **Space** and drag anywhere. Trackpad scrolling pans in both directions. Pinch or hold **Ctrl** (or **⌘** on Mac) and scroll to zoom at the pointer. On a touchscreen, drag empty space to pan, pinch to zoom, or hold empty space briefly and then drag to select.
 
 Press **/** for commands. **New canvas**, **open canvas**, and **new canvas from selection** manage separate projects. Each canvas saves automatically in this installation. Canvas documents live in `app/data/user/canvases/`, imported images in `app/data/input/canvas-assets/`, and generated layers in `app/data/output/ming/`.
 
