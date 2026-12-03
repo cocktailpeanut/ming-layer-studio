@@ -1,11 +1,11 @@
 """Install Ming Layer Studio's own engine, interpreter environment, and model files."""
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT / "engine"
@@ -27,8 +27,8 @@ def git_output(folder, *args):
 
 
 def install_runtime():
+    print("Step 1 of 2: Installing the private ComfyUI engine and Python dependencies.", flush=True)
     if not (ENGINE / ".git").is_dir():
-        print("Installing the private ComfyUI engine.", flush=True)
         run("git", "clone", "--depth", "1", "--branch", ENGINE_TAG, ENGINE_URL, ENGINE)
     if git_output(ENGINE, "rev-parse", "HEAD") != ENGINE_SHA:
         run("git", "fetch", "--depth", "1", "origin", "tag", ENGINE_TAG, cwd=ENGINE)
@@ -55,19 +55,25 @@ def install_models():
     files = config["files"]
     cache = DATA / "download-cache"
     env = dict(os.environ, HF_HOME=str(cache), HF_HUB_CACHE=str(cache / "hub"), HF_XET_CACHE=str(cache / "xet"))
-    print("Downloading the three private model files (19.24 GB on a fresh install).", flush=True)
-    run("hf", "download", config["repository"], *(f["path"] for f in files),
-        "--revision", config["revision"], "--local-dir", folder, env=env)
-    for entry in files:
+    print("Step 2 of 2: Installing model files (19.24 GB on a fresh install).", flush=True)
+    for index, entry in enumerate(files, start=1):
         path = folder / entry["path"]
+        print(f"Model {index} of {len(files)}: {path.name} ({entry['bytes'] / 1e9:.2f} GB)", flush=True)
+        if path.is_file():
+            print("Checking existing file...", flush=True)
+            if file_matches(path, entry):
+                print("Verified existing file.", flush=True)
+                continue
+        download = ("hf", "download", config["repository"], entry["path"],
+                    "--revision", config["revision"], "--local-dir", folder)
+        print("Downloading " + path.name, flush=True)
+        run(*download, env=env)
         print("Checking " + path.name, flush=True)
-        if file_matches(path, entry):
-            continue
-        print("Retrying the damaged or incomplete file " + path.name, flush=True)
-        run("hf", "download", config["repository"], entry["path"], "--revision", config["revision"],
-            "--local-dir", folder, "--force-download", env=env)
         if not file_matches(path, entry):
-            raise RuntimeError("The downloaded file failed its integrity check: " + path.name)
+            print("Retrying the damaged or incomplete file " + path.name, flush=True)
+            run(*download, "--force-download", env=env)
+            if not file_matches(path, entry):
+                raise RuntimeError("The downloaded file failed its integrity check: " + path.name)
 
 
 def file_matches(path, entry):
@@ -81,18 +87,26 @@ def file_matches(path, entry):
 
 
 def main():
-    if "--update" in sys.argv and (ROOT.parent / ".git").exists():
-        if git_output(ROOT.parent, "remote"):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", nargs="?", choices=("pull", "runtime", "models"))
+    parser.add_argument("--update", action="store_true", help="Pull and run the complete installer.")
+    args = parser.parse_args()
+    if args.stage == "pull" or args.update:
+        if (ROOT.parent / ".git").exists() and git_output(ROOT.parent, "remote"):
             run("git", "pull", "--ff-only", cwd=ROOT.parent)
+        if args.update:
             run(sys.executable, "-u", Path(__file__).resolve())
+        return
+
+    if args.stage in (None, "runtime"):
+        (ROOT / ".ready").unlink(missing_ok=True)
+        for name in ("input", "output", "temp", "user"):
+            (DATA / name).mkdir(parents=True, exist_ok=True)
+        install_runtime()
+        if args.stage == "runtime":
             return
-    for name in ("input", "output", "temp", "user"):
-        (DATA / name).mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        runtime = pool.submit(install_runtime)
-        models = pool.submit(install_models)
-        runtime.result()
-        models.result()
+
+    install_models()
     marker = ROOT / ".ready.tmp"
     marker.write_text(ENGINE_SHA + "\n")
     marker.replace(ROOT / ".ready")
