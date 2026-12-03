@@ -1,3 +1,5 @@
+import { restoreLayerStacks } from "./layer-picker.js"
+
 // All geometry is in document pixels. The camera only affects the viewport.
 export const uid = () =>
   [...crypto.getRandomValues(new Uint32Array(4))]
@@ -94,11 +96,13 @@ export class Board {
     return item
   }
   async load(doc) {
+    restoreLayerStacks(doc.objects)
     this.doc = doc
     this.selected = []
     this.frame = null
     this.last = null
     this.drag = null
+    this.hovered = this.pickedLayer = null
     this.focused = null
     this.images.clear()
     this.progress.clear()
@@ -142,6 +146,7 @@ export class Board {
     return this.currentFrame || bounds(this.items)
   }
   select(ids = [], frame = null) {
+    this.hovered = this.pickedLayer = null
     this.selected = ids
     this.frame = frame
     this.draw()
@@ -209,6 +214,54 @@ export class Board {
     const crop = o.crop || [0, 0, im.naturalWidth, im.naturalHeight]
     ctx.drawImage(im, ...crop, x, y, o.w * scale, o.h * scale)
   }
+  outline(o) {
+    const item = this.images.get(o.src)
+    if (!item?.alpha) return false
+    const [x, y, w, h] = o.crop, stride = item.im.naturalWidth
+    if (!item.edge) {
+      // Trace each continuous run of mask edges once, in source-image pixels.
+      const path = new Path2D()
+      const solid = (col, row) => col >= 0 && row >= 0 && col < stride &&
+        row < item.im.naturalHeight && item.alpha[row * stride + col] > 32
+      for (let row = y; row <= y + h; row++) {
+        let start = -1
+        for (let col = x; col <= x + w; col++) {
+          const edge = col < x + w && solid(col, row - 1) !== solid(col, row)
+          if (edge && start < 0) start = col
+          if (!edge && start >= 0) {
+            path.moveTo(start, row)
+            path.lineTo(col, row)
+            start = -1
+          }
+        }
+      }
+      for (let col = x; col <= x + w; col++) {
+        let start = -1
+        for (let row = y; row <= y + h; row++) {
+          const edge = row < y + h && solid(col - 1, row) !== solid(col, row)
+          if (edge && start < 0) start = row
+          if (!edge && start >= 0) {
+            path.moveTo(col, start)
+            path.lineTo(col, row)
+            start = -1
+          }
+        }
+      }
+      item.edge = path
+    }
+    const p = this.screen(o), sx = o.w * this.camera.z / w, sy = o.h * this.camera.z / h
+    const ctx = this.ctx
+    ctx.save()
+    ctx.translate(p.x, p.y)
+    ctx.scale(sx, sy)
+    ctx.translate(-x, -y)
+    ctx.lineWidth = 2 / Math.sqrt(sx * sy)
+    ctx.lineCap = "round"
+    ctx.strokeStyle = "#3159e7"
+    ctx.stroke(item.edge)
+    ctx.restore()
+    return true
+  }
   draw() {
     if (!this.size) return
     const { w, h } = this.size,
@@ -256,12 +309,28 @@ export class Board {
       }
     }
     const b = this.selection
-    if (b && !this.drag?.marquee) {
+    if (this.drag?.preview) {
+      const p = this.screen(this.drag.preview)
+      this.paint(ctx, this.drag.preview, p.x, p.y, z)
+    }
+    const single = !this.frame && this.selected.length === 1 ? this.items[0] : null
+    const hover = this.hovered && this.doc.objects.find(o => o.id === this.hovered)
+    if (hover && hover !== single && !this.drag) {
+      this.outline(hover)
+      const p = this.screen(hover)
+      const x = clamp(p.x, 2, Math.max(2, w - ctx.measureText(hover.name).width - 12))
+      const y = Math.max(21, p.y - 4)
+      ctx.fillStyle = "#294bce"
+      ctx.fillRect(x, y - 18, ctx.measureText(hover.name).width + 10, 18)
+      ctx.fillStyle = "#fff"
+      ctx.fillText(hover.name, x + 5, y - 5)
+    }
+    if (b && !this.drag?.marquee && !this.drag?.preview) {
       const p = this.screen(b),
         right = p.x + b.w * z,
         bottom = p.y + b.h * z
       ctx.strokeStyle = "#3159e7"
-      ctx.strokeRect(p.x, p.y, b.w * z, b.h * z)
+      if (!single?.crop || !this.outline(single)) ctx.strokeRect(p.x, p.y, b.w * z, b.h * z)
       for (const x of [p.x, right])
         for (const y of [p.y, bottom]) {
           ctx.fillStyle = "white"
@@ -284,7 +353,7 @@ export class Board {
     this.events.render()
   }
   hit(p) {
-    return this.doc.objects.findLast((o) => {
+    const matches = (o) => {
       if (!contains(o, p)) return false
       const item = this.images.get(o.src)
       if (!o.crop || !item?.alpha) return true
@@ -292,7 +361,9 @@ export class Board {
       const col = clamp(Math.floor(x + ((p.x - o.x) * w) / o.w), x, x + w - 1),
         row = clamp(Math.floor(y + ((p.y - o.y) * h) / o.h), y, y + h - 1)
       return item.alpha[row * item.im.naturalWidth + col] > 32
-    })
+    }
+    const picked = this.pickedLayer && this.doc.objects.find(o => o.id === this.pickedLayer)
+    return picked && matches(picked) ? picked : this.doc.objects.findLast(matches)
   }
   frameAt(p) {
     return this.doc.frames.findLast((f) => {
@@ -348,8 +419,9 @@ export class Board {
         if (e.pointerType !== "touch" || !this.events.enabled()) return
         touches.set(e.pointerId, this.local(e))
         if (touches.size === 2) {
-          if (this.drag?.moved && !this.drag.marquee) this.events.changed()
+          if (this.drag?.moved && !this.drag.marquee && !this.drag.preview) this.events.changed()
           this.drag = null
+          this.draw()
           const pair = touchPair()
           pinch = { anchor: this.world(pair), z: this.camera.z, d: pair.d }
           el.setPointerCapture(e.pointerId)
@@ -415,6 +487,7 @@ export class Board {
       else if (hit && !marquee && (!this.selected.includes(hit.id) || this.frame))
         this.select([hit.id])
       this.last = wp
+      this.hovered = null
       this.drag = {
         pointer: e.pointerId,
         a: p,
@@ -428,6 +501,7 @@ export class Board {
         frame: frame && { ...frame },
         camera: { ...this.camera },
         base: this.items.map((o) => ({ ...o })),
+        copyLayer: hit?.stack && this.selected.length === 1 && !marquee ? hit : null,
         extra: e.shiftKey ? [...this.selected] : [],
       }
       el.setPointerCapture(e.pointerId)
@@ -440,6 +514,12 @@ export class Board {
         const last = this.world(p)
         this.last = last
         el.style.cursor = e.shiftKey && !this.space ? "crosshair" : "grab"
+        const layer = !this.space && !e.shiftKey && e.pointerType !== "touch" ? this.hit(last) : null
+        const hovered = layer?.crop ? layer.id : null
+        if (hovered !== this.hovered) {
+          this.hovered = hovered
+          this.draw()
+        }
         return
       }
       if (d.pointer !== e.pointerId) return
@@ -455,7 +535,11 @@ export class Board {
           d.pan = false
         }
         el.style.cursor = d.marquee ? "crosshair" : "grabbing"
-        if (!d.pan && !d.marquee) {
+        if (d.copyLayer) {
+          d.preview = { ...d.copyLayer, id: uid(), stack: null, base: false }
+          delete d.preview.pending
+          delete d.preview.started
+        } else if (!d.pan && !d.marquee) {
           this.events.checkpoint()
           if (!d.frame && !d.resize) {
             const lifted = this.items.filter((o) => o.crop && !o.base)
@@ -466,6 +550,9 @@ export class Board {
       if (d.pan) {
         this.camera.x = d.camera.x + dx
         this.camera.y = d.camera.y + dy
+      } else if (d.preview) {
+        d.preview.x = d.copyLayer.x + dx / z
+        d.preview.y = d.copyLayer.y + dy / z
       } else if (!d.marquee) {
         for (const before of d.base) {
           const o = this.doc.objects.find((item) => item.id === before.id)
@@ -519,15 +606,26 @@ export class Board {
       }
       this.last = this.world(d.b)
       this.drag = null
+      if (d.preview && e.type === "pointerup") {
+        this.events.checkpoint()
+        this.doc.objects.push(d.preview)
+        this.select([d.preview.id])
+      }
       el.style.cursor = e.shiftKey && !this.space ? "crosshair" : "grab"
       this.draw()
-      if (d.moved && !d.marquee) {
+      if (d.moved && !d.marquee && !(d.preview && e.type === "pointercancel")) {
         if (!d.pan && !d.frame) this.settle(this.items)
         this.events.changed()
       }
     }
     el.addEventListener("pointerup", end)
     el.addEventListener("pointercancel", end)
+    el.addEventListener("pointerleave", () => {
+      if (this.hovered) {
+        this.hovered = null
+        this.draw()
+      }
+    })
     el.addEventListener("dblclick", (e) => {
       const p = this.local(e),
         f = this.frameAt(p)

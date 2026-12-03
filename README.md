@@ -14,6 +14,8 @@ Drop or paste a PNG, JPEG or WebP onto the canvas. Select the image, type what y
 
 Shift-drag a selection box around objects and type **frame** to keep them together. Double-click the frame name to focus it and press **Enter** to export the composition as a PNG. Use **download original layer** for the full-size model output or **download layers** for the original ZIP.
 
+After a split, the image shows its layer count. Point at an object to see its outline, then drag it onto another image to place a copy. Click the layer count to see every cutout. Choose one to select it even when another layer covers it. You can copy the selection or drag it out from its outline.
+
 Drag empty space to pan, or hold **Space** and drag anywhere. Trackpad scrolling pans in both directions. Pinch or hold **Ctrl** (or **⌘** on Mac) and scroll to zoom at the pointer. On a touchscreen, drag empty space to pan, pinch to zoom, or hold empty space briefly and then drag to select.
 
 Press **/** for commands. **New canvas**, **open canvas**, and **new canvas from selection** manage separate projects. Each canvas saves automatically in this installation. Canvas documents live in `app/data/user/canvases/`, imported images in `app/data/input/canvas-assets/`, and generated layers in `app/data/output/ming/`.

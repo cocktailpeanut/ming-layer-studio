@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#f8f7f3" />
     <title>Ming Layer Studio</title>
     <link rel="icon" href="/studio-icon.png" />
-    <link rel="stylesheet" href="/studio.css?v=canvas1" />
-    <script type="module" src="/studio.js?v=canvas1"></script>
+    <link rel="stylesheet" href="/studio.css?v=layers2" />
+    <script type="module" src="/studio.js?v=layers2"></script>
   </head>
   <body>
     <main id="studio" aria-label="Ming Layer Studio">
@@ -16,6 +16,8 @@
         tabindex="0"
         aria-label="Image canvas. Press slash for commands. Tab to select the next object. Arrow keys move a selection."
       ></canvas>
+      <div id="layer-badges"></div>
+      <div id="layer-picker" role="group" aria-label="Choose a layer" hidden></div>
       <div id="empty" hidden>
         <button id="choose" type="button">Drop an image or paste</button>
         <div>

@@ -1,6 +1,7 @@
 import { Board, bounds, newDocument, uid } from "./board.js"
 import { CanvasStore, createProject, request } from "./projects.js"
 import { requestedLayers, Splits } from "./splits.js"
+import { LayerPicker } from "./layer-picker.js"
 
 const $ = (id) => document.getElementById(id)
 const copyOf = (value) => JSON.parse(JSON.stringify(value))
@@ -47,6 +48,7 @@ const board = new Board($("board"), {
   dismiss,
   add: () => $("file").click(),
 })
+const layerPicker = new LayerPicker(board, $("layer-badges"), $("layer-picker"))
 function changed() {
   if (!store.project) return
   board.doc.view = { ...board.camera }
@@ -84,6 +86,7 @@ async function restoreHistory(from, to) {
   changed()
 }
 function dismiss() {
+  layerPicker.close()
   menu = false
   editingLayer = null
   $("query").value = ""
@@ -129,11 +132,12 @@ const submitSplit = attempt(async () => {
   await splits.start(item, { ...draft, count: Number($("count").value) }, config, false)
 })
 function render() {
+  layerPicker.render(ready)
   $("empty").hidden = !ready || board.doc.objects.length > 0 || board.doc.frames.length > 0 || menu
   $("zoom").textContent = ready ? Math.round(board.camera.z * 100) + "%" : ""
   const form = $("command"),
     b = board.selection
-  form.hidden = !ready || board.drag?.moved || (!b && !menu)
+  form.hidden = !ready || !!layerPicker.open || board.drag?.moved || (!b && !menu)
   if (form.hidden) return
   const image = splitImage()
   form.classList.toggle("composing", !!image)
@@ -163,6 +167,7 @@ function render() {
 }
 function showCommands(value = "") {
   if (!ready) return
+  layerPicker.close()
   menu = true
   $("query").value = value
   board.draw()
@@ -364,8 +369,10 @@ function reorder(front) {
 }
 function capture() {
   if (!board.selection) throw new Error("Select something to copy.")
+  const partial = new Set(board.doc.objects.filter(o => !board.selected.includes(o.id)).map(o => o.stack))
   const objects = board.items.map((o) => {
     const item = { ...o }
+    if (item.stack && partial.has(item.stack)) item.stack = null
     delete item.pending
     delete item.started
     return item
@@ -380,6 +387,13 @@ async function place(packet, at) {
   checkpoint()
   const objects = packet.objects.map(shifted),
     f = packet.frame && shifted(packet.frame)
+  const stacks = new Map()
+  for (const o of objects) {
+    if (o.stack) {
+      if (!stacks.has(o.stack)) stacks.set(o.stack, uid())
+      o.stack = stacks.get(o.stack)
+    } else if (o.crop) o.stack = null
+  }
   board.doc.objects.push(...objects)
   if (f) {
     f.members = objects.map((o) => o.id)
@@ -698,13 +712,20 @@ function nudge(dx, dy) {
 }
 document.addEventListener("keydown", (e) => {
   if (!enabled() || e.isComposing || document.querySelector("dialog[open]")) return
+  if (layerPicker.open && e.key === "Escape") {
+    const trigger = layerPicker.buttons.get(layerPicker.open)
+    layerPicker.close()
+    board.draw()
+    trigger?.focus({ preventScroll: true })
+    return
+  }
   if (e.key === "Escape") {
     dismiss()
     board.el.focus()
     board.select()
     return
   }
-  if (editable(e.target)) return
+  if (editable(e.target) || e.target.closest("#layer-picker, #layer-badges")) return
   const mod = e.ctrlKey || e.metaKey,
     k = e.key.toLowerCase()
   if (mod) {

@@ -118,6 +118,7 @@ export class Splits {
     delete source.pending
     delete source.started
     this.events.checkpoint()
+    const stack = uid()
     const layers = crops.map(({ layer, item }, i) => {
       const [x, y, w, h] = item.box,
         sx = source.w / item.im.naturalWidth,
@@ -127,6 +128,7 @@ export class Splits {
         name: layer.name,
         src: layer.url,
         crop: item.box,
+        stack,
         x: source.x + x * sx,
         y: source.y + y * sy,
         w: w * sx,
@@ -140,7 +142,7 @@ export class Splits {
     for (const f of doc.frames)
       if (f.members?.includes(source.id))
         f.members = f.members.flatMap((id) => (id === source.id ? layers.map((l) => l.id) : [id]))
-    if (selected) this.board.select([layers[0].id])
+    if (selected && this.board.selected.length === 1) this.board.select()
     else
       this.board.selected = this.board.selected.flatMap((id) =>
         id === source.id ? layers.map((l) => l.id) : [id],
@@ -151,7 +153,7 @@ export class Splits {
       (prepared ? "Example · " : "") +
         layers.length +
         (layers.length === 1 ? " layer ready." : " layers ready.") +
-        " Drag a layer to move it.",
+        " Drag a layer out to copy it.",
     )
   }
   async poll() {

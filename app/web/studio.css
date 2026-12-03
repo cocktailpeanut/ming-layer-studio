@@ -68,6 +68,79 @@ select:focus-visible {
   outline: 1px solid var(--blue);
   outline-offset: -1px;
 }
+#layer-badges button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+#layer-badges button::before {
+  content: "";
+  width: 10px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  transform: rotate(-28deg) skewX(28deg);
+  box-shadow: -2px 2px var(--paper), -3px 3px currentColor;
+}
+#layer-badges button[aria-expanded=true] {
+  border-color: var(--blue);
+}
+#layer-picker {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+  gap: 5px;
+  width: max-content;
+  max-width: min(310px, calc(100% - 8px));
+  max-height: min(260px, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#layer-picker button {
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+}
+#layer-picker button:hover, #layer-picker button[aria-pressed=true] {
+  border-color: var(--blue);
+}
+#layer-picker canvas {
+  display: block;
+  width: 100%;
+  height: 40px;
+  object-fit: contain;
+  background: repeating-conic-gradient(#efeee9 0 25%, #faf9f5 0 50%) 50% / 10px 10px;
+}
+#layer-picker span {
+  display: block;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (pointer: coarse) {
+  #layer-badges button { min-height: 38px; }
+}
 #empty {
   position: absolute;
   left: 50%;
