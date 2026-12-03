@@ -8,7 +8,7 @@ A standalone Pinokio app that separates an image into transparent PNG layers wit
 
 If you have the launcher ZIP, extract its `ming-layer-studio` folder into the `api` folder in your Pinokio home. Open **Ming Layer Studio** in Pinokio.
 
-Choose **Install** once, then **Start** and **Open Studio**. The three model files total 19.24 GB, plus the engine and Python dependencies. Installation resumes partial model downloads and verifies the SHA-256 of each new or changed file. Updates skip model contents that were already verified and are unchanged.
+Choose **Install** once, then **Start** and **Open Studio**. The three model files total 19.24 GB, plus the engine and Python dependencies. The installer resumes interrupted downloads and verifies each new model against its pinned SHA-256. On updates it reuses installed files using their size, modification time and saved verification or Hugging Face download record. Restoring the files on another Colab runtime can change their filesystem IDs and status-change times without triggering a full read.
 
 Drop or paste a PNG, JPEG or WebP onto the canvas. Select the image, type what you want to separate, and press **Enter**. An empty prompt runs an automatic split. Double-click empty space to add a background. Drag a layer onto it, or copy and paste the layer. **Try the room study** opens a room and a shoreline with a prepared six-layer split. Choose **Run live split** on the room to run the model yourself.
 

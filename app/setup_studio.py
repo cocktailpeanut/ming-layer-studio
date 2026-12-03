@@ -57,7 +57,7 @@ def model_stamp(path, entry):
         return None
     if stat.st_size != entry["bytes"]:
         return None
-    return [entry["sha256"], stat.st_size, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns]
+    return [entry["sha256"], stat.st_size, stat.st_mtime_ns]
 
 
 def receipt_path(folder, entry):
@@ -75,32 +75,37 @@ def write_atomic(path, text):
         temporary.unlink(missing_ok=True)
 
 
-def adopt_previous_install():
-    # Older releases wrote .ready only after checking all three SHA-256s.
-    # Match the Hub receipt to today's manifest before trusting that older check.
-    ready = ROOT / ".ready"
-    if not ready.is_file() or ready.read_text().strip() != ENGINE_SHA:
-        return
-    verified_at = ready.stat().st_mtime_ns
-    config = json.loads((ROOT / "models.json").read_text())
-    folder = DATA / "models"
-    for entry in config["files"]:
-        receipt = receipt_path(folder, entry)
-        if receipt.exists():
-            continue
-        stamp = model_stamp(folder / entry["path"], entry)
-        if stamp is None or max(stamp[-2:]) > verified_at:
-            continue
+def can_reuse_model(folder, entry, revision, receipt, stamp):
+    if stamp is None:
+        return False
+    try:
+        previous = json.loads(receipt.read_text())
+    except FileNotFoundError:
+        # Older installs have the Hub's completed download record. Colab can
+        # restore the file with a new inode and ctime, preserving its mtime.
         hub = folder / ".cache/huggingface/download" / (entry["path"] + ".metadata")
         try:
-            revision, digest, timestamp = hub.read_text().splitlines()[:3]
+            downloaded_revision, digest, timestamp = hub.read_text().splitlines()[:3]
             downloaded = float(timestamp)
         except (OSError, ValueError):
-            continue
-        if (revision == config["revision"] and digest == entry["sha256"]
-                and math.isfinite(downloaded) and max(stamp[-2:]) / 1e9 <= downloaded
-                and hub.stat().st_mtime_ns <= verified_at):
-            write_atomic(receipt, json.dumps(stamp))
+            return False
+        if not (downloaded_revision == revision and digest == entry["sha256"]
+                and math.isfinite(downloaded) and stamp[2] / 1e9 <= downloaded):
+            return False
+    except (OSError, ValueError):
+        return False
+    else:
+        if previous == stamp:
+            return True
+        if not isinstance(previous, list) or len(previous) not in (3, 6) or previous[:2] != stamp[:2]:
+            return False
+        # Old receipts also contained device, inode and ctime. Some restores
+        # preserve mtime only to the whole second.
+        old_mtime = previous[4] if len(previous) == 6 else previous[2]
+        if not isinstance(old_mtime, int) or stamp[2] not in (old_mtime, old_mtime // 10**9 * 10**9):
+            return False
+    write_atomic(receipt, json.dumps(stamp))
+    return True
 
 
 def install_models():
@@ -116,11 +121,13 @@ def install_models():
         print(f"Model {index} of {len(files)}: {path.name} ({entry['bytes'] / 1e9:.2f} GB)", flush=True)
         receipt = receipt_path(folder, entry)
         stamp = model_stamp(path, entry)
-        if stamp is not None and receipt.is_file() and receipt.read_bytes() == json.dumps(stamp).encode():
-            print("Already verified and unchanged. Skipping.", flush=True)
+        if can_reuse_model(folder, entry, config["revision"], receipt, stamp):
+            print("Reusing installed model. Skipping checksum.", flush=True)
             continue
-        if path.is_file():
-            print("Checking existing file...", flush=True)
+        # Interrupted verification/download must not fall back to a Hub receipt.
+        write_atomic(receipt, json.dumps("pending"))
+        if stamp is not None:
+            print("No matching record for this file and modification time. Verifying SHA-256.", flush=True)
             if verify_file(path, entry, receipt):
                 print("Verified existing file.", flush=True)
                 continue
@@ -142,9 +149,12 @@ def verify_file(path, entry, receipt):
         return False
     digest = hashlib.sha256()
     with path.open("rb") as source:
+        opened = os.fstat(source.fileno())
         for block in iter(lambda: source.read(8 * 1024 * 1024), b""):
             digest.update(block)
-    if digest.hexdigest() != entry["sha256"] or model_stamp(path, entry) != stamp:
+    current = path.stat()
+    if (digest.hexdigest() != entry["sha256"] or model_stamp(path, entry) != stamp
+            or not os.path.samestat(opened, current) or opened.st_ctime_ns != current.st_ctime_ns):
         return False
     write_atomic(receipt, json.dumps(stamp))
     return True
@@ -162,7 +172,6 @@ def main():
             run(sys.executable, "-u", Path(__file__).resolve())
         return
 
-    adopt_previous_install()
     if args.stage in (None, "runtime"):
         (ROOT / ".ready").unlink(missing_ok=True)
         for name in ("input", "output", "temp", "user"):
