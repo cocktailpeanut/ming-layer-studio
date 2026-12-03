@@ -25,8 +25,7 @@ module.exports = {
               default: true,
               icon: "fa-solid fa-layer-group",
               text: "Open Studio",
-              id: runtime.url,
-              href: "/asset/api/" + encodeURIComponent(path.basename(__dirname)) + "/open-studio.html",
+              href: runtime.url,
             },
             terminal,
           ]

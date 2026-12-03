@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import time
@@ -33,6 +34,28 @@ PRESETS = json.loads((WEB / "presets.json").read_text())
 SERVER = PromptServer.instance
 routes = SERVER.routes
 NODE_CLASS_MAPPINGS = {}
+
+
+@web.middleware
+async def studio_frame(request, handler):
+    # Chromium treats localhost and 127.0.0.1 as different sites. A Pinokio
+    # iframe may span them even when its forwarded port is correct.
+    if (request.method == "GET" and request.path == "/"
+            and request.headers.get("Sec-Fetch-Dest") == "iframe"
+            and request.headers.get("Sec-Fetch-Site") == "cross-site"
+            and re.fullmatch(r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?(?:/.*)?",
+                             request.headers.get("Referer", ""))):
+        return web.FileResponse(WEB / "index.html", headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": (
+                "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
+                "frame-ancestors http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'"
+            ),
+        })
+    return await handler(request)
+
+
+SERVER.app.middlewares.insert(0, studio_frame)
 
 
 def error(message, status=400):
