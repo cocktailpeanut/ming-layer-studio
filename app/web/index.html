@@ -2,111 +2,101 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#f5f4ee" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f8f7f3" />
     <title>Ming Layer Studio</title>
     <link rel="icon" href="/studio-icon.png" />
-    <link rel="stylesheet" href="/studio.css" />
-    <script src="/studio.js" defer></script>
+    <link rel="stylesheet" href="/studio.css?v=canvas1" />
+    <script type="module" src="/studio.js?v=canvas1"></script>
   </head>
   <body>
-    <header class="mast">
-      <div class="mast-inner">
-        <div class="brand">
-          <img src="/studio-icon.png" width="36" height="36" alt="" /><span>Ming Layer Studio</span>
-        </div>
-        <div class="engine" id="engine">
-          <i aria-hidden="true"></i><span id="device">Connecting to engine</span>
-        </div>
-      </div>
-    </header>
-    <main>
-      <div class="intro">
+    <main id="studio" aria-label="Ming Layer Studio">
+      <canvas
+        id="board"
+        tabindex="0"
+        aria-label="Image canvas. Press slash for commands. Tab to select the next object. Arrow keys move a selection."
+      ></canvas>
+      <div id="empty" hidden>
+        <button id="choose" type="button">Drop an image or paste</button>
         <div>
-          <h1>Separate an image</h1>
-          <p>Turn a flattened image into editable PNG layers.</p>
+          <button id="example" type="button">Try the room study</button><span>·</span
+          ><button id="browse" type="button">Open a canvas</button>
         </div>
-        <span class="model">Ming Image 0.2 <b>Design-Layer</b></span>
       </div>
-      <div class="workspace">
-        <section class="source panel" aria-labelledby="source-heading">
-          <div class="panel-head">
-            <h2 id="source-heading">Source image</h2>
-            <button class="secondary" type="button" id="choose">Change image</button>
-          </div>
-          <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden />
-          <div class="canvas checker" id="drop">
-            <img id="preview" src="/room-study.png" alt="Source image for layer separation" />
-            <div class="drop-label">Drop image here</div>
-          </div>
-          <div class="source-foot">
-            <span id="file-name">Room study · example</span><span id="dimensions">1200 × 896</span>
-          </div>
-          <button class="text-button" type="button" id="example" hidden>
-            Use the example image
-          </button>
-        </section>
-        <section class="settings panel" aria-labelledby="settings-heading">
-          <h2 id="settings-heading">Layer settings</h2>
-          <form id="settings">
-            <fieldset id="controls">
-              <label for="count">Layers</label>
-              <div class="stepper">
-                <button type="button" id="minus" aria-label="Fewer layers">−</button
-                ><input
-                  id="count"
-                  type="number"
-                  min="1"
-                  max="32"
-                  value="6"
-                  required
-                  inputmode="numeric"
-                /><button type="button" id="plus" aria-label="More layers">+</button>
-              </div>
-              <span class="field-label" id="resolution-label">Working resolution</span>
-              <div class="seg" role="radiogroup" aria-labelledby="resolution-label">
-                <label
-                  ><input type="radio" name="resolution" value="512" checked /><span
-                    >512 px</span
-                  ></label
-                >
-                <label
-                  ><input type="radio" name="resolution" value="1024" /><span>1024 px</span></label
-                >
-              </div>
-              <p class="hint">512 px uses less memory.</p>
-              <details id="instructions">
-                <summary>Layer instructions <span id="plan-indicator"></span></summary>
-                <label class="muted" for="plan"
-                  >One description per layer. Leave empty for automatic separation.</label
-                >
-                <textarea id="plan" rows="5" maxlength="32000" spellcheck="false"></textarea>
-              </details>
-              <button class="primary" type="submit" id="run">
-                Start <span aria-hidden="true">↗</span>
-              </button>
-            </fieldset>
-          </form>
-          <div class="status" role="status" aria-live="polite">
-            <span id="status-text">Ready</span><span id="time"></span>
-          </div>
-          <progress id="progress" max="12" aria-label="Sampling progress" hidden></progress>
-          <button id="cancel" type="button" class="text-button" hidden>Cancel run</button>
-          <p class="error" id="error" role="alert" hidden></p>
-        </section>
+      <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+      <form id="command" autocomplete="off" hidden>
+        <input
+          id="query"
+          aria-label="Canvas command"
+          aria-controls="suggestions"
+          spellcheck="false"
+        />
+        <button type="submit" id="enter" aria-label="Run command">↵</button>
+        <div id="suggestions" aria-label="Suggested commands" hidden></div>
+      </form>
+      <div class="foot">
+        <span id="message" role="status" aria-live="polite">Opening canvas…</span
+        ><button
+          id="commands"
+          type="button"
+          aria-label="Open canvas commands"
+          title="Canvas commands (/)"
+        >
+          /</button
+        ><span id="zoom"></span>
       </div>
-      <section class="results" id="results" aria-labelledby="results-heading" hidden>
-        <div class="results-head">
-          <div>
-            <h2 id="results-heading">Exported layers</h2>
-            <p id="result-info"></p>
+      <dialog id="picker">
+        <form method="dialog" class="dialog-head">
+          <h2>Open canvas</h2>
+          <button aria-label="Close">×</button>
+        </form>
+        <div id="projects"></div>
+        <button id="new-project" class="subtle">New canvas</button>
+      </dialog>
+      <dialog id="naming">
+        <form id="name-form">
+          <h2 id="name-title">New canvas</h2>
+          <label>Canvas or frame name<input id="name" maxlength="120" required /></label>
+          <div class="actions">
+            <button type="button" data-close>Cancel</button><button class="primary">Save</button>
           </div>
-          <a class="secondary download" id="zip" download
-            >Download ZIP <span aria-hidden="true">↓</span></a
-          >
-        </div>
-        <div class="gallery" id="gallery"></div>
-      </section>
+        </form>
+      </dialog>
+      <dialog id="options">
+        <form id="option-form">
+          <h2>Split settings</h2>
+          <div class="columns">
+            <label>Layers<input id="count" type="number" min="1" max="32" required /></label
+            ><label
+              >Resolution<select id="resolution">
+                <option value="512">512 px</option>
+                <option value="1024">1024 px</option>
+              </select></label
+            >
+          </div>
+          <label
+            >Layer instructions<textarea
+              id="plan"
+              rows="5"
+              maxlength="32000"
+              placeholder="Optional · one line per layer"
+            ></textarea>
+          </label>
+          <p id="option-error" role="alert"></p>
+          <div class="actions">
+            <button type="button" data-close>Cancel</button><button class="primary">Apply</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="png">
+        <form method="dialog" class="dialog-head">
+          <h2 id="png-name">PNG</h2>
+          <button aria-label="Close">×</button>
+        </form>
+        <img id="png-preview" alt="Transparent PNG" />
+        <p>Right-click or long-press the image to copy it.</p>
+        <a id="png-link" class="primary" download>Download PNG</a>
+      </dialog>
     </main>
   </body>
 </html>

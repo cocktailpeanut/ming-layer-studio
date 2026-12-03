@@ -10,13 +10,17 @@ If you have the launcher ZIP, extract its `ming-layer-studio` folder into the `a
 
 Choose **Install** once, then **Start** and **Open Studio**. The three model files total 19.24 GB, plus the engine and Python dependencies. Installation resumes partial model downloads and checks the SHA-256 of each file.
 
-In the studio, choose **Start** to run the included six-layer room photograph. To use your own image, choose **Change image** or drop a PNG, JPEG or WebP onto the canvas. Choose a layer count and a working resolution. The 512 setting uses less memory. The 1024 setting preserves more detail.
+Drop or paste a PNG, JPEG or WebP onto the canvas. Select the image and press **Enter** to split it with Ming. Double-click empty space to add a background. Drag a layer onto it, or copy and paste the layer. **Try the room study** opens a room and a shoreline with a prepared six-layer split. Choose **Run live split** on the room to run the model yourself.
 
-For a discrete GPU with limited memory, choose **Start with CPU offload** in Pinokio to request ComfyUI’s low-VRAM mode and run the text encoder and VAE on the CPU. Apple Silicon uses shared memory. On the tested M1 Max, this option moved the VAE from Metal to the CPU. **Cancel run** stops only the selected job.
+Drag a selection box around objects and type **frame** to keep them together. Double-click the frame name to focus it and press **Enter** to export the composition as a PNG. Use **download original layer** for the full-size model output or **download layers** for the original ZIP. Space-drag pans the canvas, the wheel zooms, and two fingers pan or zoom on touchscreens.
 
-**Layer instructions** accepts one description per layer, in order. Leave it empty for automatic separation. A description can include a target box in normalized 0–999 `[left, top, right, bottom]` coordinates. The example shows the format. Output sizes follow Ming’s aspect-ratio presets. The leading full-image composite is omitted from the export.
+Press **/** for commands. **New canvas**, **open canvas**, and **new canvas from selection** manage separate projects. Each canvas saves automatically in this installation. Canvas documents live in `app/data/user/canvases/`, imported images in `app/data/input/canvas-assets/`, and generated layers in `app/data/output/ming/`.
 
-Download individual RGBA PNGs or the ZIP. Saved runs live in `app/data/output/ming/`. **Update** pulls launcher changes when an upstream Git remote exists and reinstalls the pinned runtime. **Reset runtime** removes only the private engine and Python environment. Install again to reuse the models and generated images.
+**Split settings** accepts 1–32 layers and a working resolution of 512 or 1024. The 512 setting uses less memory. Leave the instructions empty for automatic separation or enter one description per layer. A description can include a target box in normalized 0–999 `[left, top, right, bottom]` coordinates. Output sizes follow Ming’s aspect-ratio presets. The layer ZIP excludes the leading full-image composite.
+
+For a discrete GPU with limited memory, choose **Start with CPU offload** in Pinokio to request ComfyUI’s low-VRAM mode and run the text encoder and VAE on the CPU. Apple Silicon uses shared memory. On the tested M1 Max, this option moved the VAE from Metal to the CPU. **Cancel split** stops the selected job.
+
+**Update** pulls launcher changes when an upstream Git remote exists and reinstalls the pinned runtime. **Reset runtime** removes only the private engine and Python environment. Install again to reuse the models and generated images.
 
 ## Backend
 
@@ -28,7 +32,7 @@ On a 64 GB M1 Max, the six-layer room example at the 512 setting produced six 57
 
 ## Local API
 
-Use the URL shown by **Open Studio** as the base URL. `POST /studio/jobs` takes multipart form data and returns a job ID. Choose a source using an `image` file, `example=room-study`, or `source_job` with the ID of an earlier upload. Supply `layers` (1–32), `resolution` (512 or 1024), and optionally `seed` and multiline `plan`. `GET /studio/jobs/{id}` returns `queued`, `running`, `done`, `error` or `interrupted`. A completed response includes an ordered `images` list and a `zip` URL. `GET /studio/health` reports the active device and memory counters.
+Use the URL shown by **Open Studio** as the base URL. `POST /studio/jobs` takes multipart form data and returns a job ID. Choose a source using an `image` file, an `asset` ID from `POST /studio/assets`, `example=room-study`, or `source_job` with the ID of an earlier upload. Supply `layers` (1–32), `resolution` (512 or 1024), and optionally `seed` and multiline `plan`. `GET /studio/jobs/{id}` returns `queued`, `running`, `done`, `error` or `interrupted`. A completed response includes an ordered `images` list and a `zip` URL. `GET /studio/health` reports the active device and memory counters.
 
 ### curl
 
@@ -86,6 +90,8 @@ console.log(await status.json())
 Ming Layer Studio’s original launcher and app code use the [MIT License](LICENSE). The launcher and studio display the [icon from Hugging Face](https://cdn-avatars.huggingface.co/v1/production/uploads/662e1f9da266499277937d33/fyKuazRifqiaIO34xrhhm.jpeg).
 
 The sample image, sample plan and resolution presets come from the Ming project and its MIT license is in `app/licenses/Ming-MIT.txt`. [Ming reference implementation](https://github.com/inclusionAI/Ming-Image/tree/041945f5c36d20cbf0fc6debc0a810a747e19644)
+
+The studio’s prepared room layers were generated with the bundled workflow. Sean Oulashin’s shoreline photograph is bundled under the Unsplash License. [Seashore during golden hour](https://unsplash.com/photos/seashore-during-golden-hour-KMn4VEeEPR8) · [Unsplash License](https://unsplash.com/license)
 
 The computation graph adapts Kijai’s published layer workflow to the exact 0.2 weights and exports only the requested layers. [Kijai’s sample workflow](https://huggingface.co/Comfy-Org/Ming-Image/discussions/1#6ab52d3c2be0f956acc38af2) · [Comfy-Org model release](https://huggingface.co/Comfy-Org/Ming-Image/tree/82a2cc98f20a923cd9c1c154112cb5a9c9a21a66)
 

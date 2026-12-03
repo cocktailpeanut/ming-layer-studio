@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import time
 import uuid
 import zipfile
 from urllib.parse import urlencode
@@ -24,6 +25,10 @@ WEB = ROOT / "web"
 DATA = ROOT / "data"
 JOBS = DATA / "user" / "studio-jobs"
 JOBS.mkdir(parents=True, exist_ok=True)
+CANVASES = DATA / "user" / "canvases"
+ASSETS = DATA / "input" / "canvas-assets"
+CANVASES.mkdir(parents=True, exist_ok=True)
+ASSETS.mkdir(parents=True, exist_ok=True)
 PRESETS = json.loads((WEB / "presets.json").read_text())
 SERVER = PromptServer.instance
 routes = SERVER.routes
@@ -60,6 +65,92 @@ def save_image(stream, destination):
 def exported_files(job):
     directory = Path(folder_paths.get_output_directory()) / "ming" / job
     return sorted(directory.glob("layer_*.png"))
+
+
+def store_canvas(canvas):
+    path = CANVASES / (canvas["id"] + ".json")
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(canvas, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def canvas_path(request):
+    identity = canonical_job_id(request.match_info["id"])
+    path = CANVASES / (identity + ".json") if identity else None
+    if not path or not path.is_file():
+        raise web.HTTPNotFound(text="Canvas not found.")
+    return path
+
+
+@routes.get("/studio/canvases")
+async def list_canvases(_request):
+    result = []
+    for path in CANVASES.glob("*.json"):
+        canvas = json.loads(path.read_text(encoding="utf-8"))
+        result.append({key: canvas[key] for key in ("id", "name", "updated")})
+    return web.json_response(sorted(result, key=lambda item: item["updated"], reverse=True),
+                             headers={"Cache-Control": "no-store"})
+
+
+@routes.post("/studio/canvases")
+async def new_canvas(request):
+    fields = await request.json()
+    name = str(fields.get("name", "")).strip()[:120] or "Untitled canvas"
+    canvas = {"id": str(uuid.uuid4()), "name": name, "updated": time.time(), "revision": 1,
+              "document": {"objects": [], "frames": []}}
+    store_canvas(canvas)
+    return web.json_response(canvas, status=201)
+
+
+@routes.get("/studio/canvases/{id}")
+async def read_canvas(request):
+    return web.FileResponse(canvas_path(request), headers={"Cache-Control": "no-store"})
+
+
+@routes.put("/studio/canvases/{id}")
+async def write_canvas(request):
+    path = canvas_path(request)
+    raw = await request.read()
+    if len(raw) > 8 * 1024 * 1024:
+        return error("Canvas metadata exceeds 8 MB.", 413)
+    fields = json.loads(raw)
+    doc = fields.get("document")
+    if not isinstance(doc, dict) or not all(isinstance(doc.get(key), list) for key in ("objects", "frames")):
+        return error("Invalid canvas document.")
+    # All commits occur on the server event loop. Check the revision after the last await.
+    canvas = json.loads(path.read_text(encoding="utf-8"))
+    if fields.get("revision") != canvas["revision"]:
+        return error("Another window saved this canvas. Save a copy or reopen the canvas.", 409)
+    canvas.update(document=doc, name=str(fields.get("name", "")).strip()[:120] or canvas["name"],
+                  revision=canvas["revision"] + 1, updated=time.time())
+    store_canvas(canvas)
+    return web.json_response({"revision": canvas["revision"]})
+
+
+@routes.post("/studio/assets")
+async def add_asset(request):
+    fields = await request.post()
+    upload = fields.get("image")
+    if getattr(upload, "file", None) is None:
+        return error("Choose an image.")
+    identity = str(uuid.uuid4())
+    path = ASSETS / (identity + ".png")
+    try:
+        width, height = await asyncio.to_thread(save_image, upload.file, path)
+    except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        path.unlink(missing_ok=True)
+        return error(exc)
+    return web.json_response({"id": identity, "url": "/studio/assets/" + identity,
+                              "width": width, "height": height}, status=201)
+
+
+@routes.get("/studio/assets/{id}")
+async def get_asset(request):
+    identity = canonical_job_id(request.match_info["id"])
+    path = ASSETS / (identity + ".png") if identity else None
+    if not path or not path.is_file():
+        return error("Image not found.", 404)
+    return web.FileResponse(path, headers={"Content-Type": "image/png"})
 
 
 @routes.get("/studio/health")
@@ -108,6 +199,13 @@ async def create_job(request):
             raise ValueError("Enter one instruction per layer, or leave the instructions empty.")
         if getattr(upload, "file", None) is not None:
             width, height = await asyncio.to_thread(save_image, upload.file, image_path)
+        elif fields.get("asset"):
+            asset = canonical_job_id(fields["asset"])
+            if not asset or not (ASSETS / (asset + ".png")).is_file():
+                raise ValueError("The saved canvas image is unavailable.")
+            await asyncio.to_thread(shutil.copyfile, ASSETS / (asset + ".png"), image_path)
+            with Image.open(image_path) as source:
+                width, height = source.size
         elif prior:
             previous_id = canonical_job_id(prior)
             if not previous_id or not load_meta(previous_id):
