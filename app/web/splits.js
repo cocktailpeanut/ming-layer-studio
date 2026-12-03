@@ -1,6 +1,29 @@
 import { uid } from "./board.js"
 import { request } from "./projects.js"
 
+const smallNumbers = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ")
+const tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ")
+const numberPhrase = [
+  "(?:[+-]?\\d+(?:\\.\\d+)?)",
+  `(?:${tens.join("|")})(?:[- ](?:${smallNumbers.slice(1, 10).join("|")}))?`,
+  ...smallNumbers,
+].join("|")
+const layerNumber = new RegExp(
+  `(?:\\bnumber of layers\\s*[:=]\\s*(${numberPhrase})\\b|(?<![\\w.])(${numberPhrase})\\s+(?:(?:separate|editable|distinct|transparent)\\s+)?layers?\\b)`, "i",
+)
+
+export function requestedLayers(prompt) {
+  const match = layerNumber.exec(prompt)
+  if (!match) return null
+  const literal = match[1] ?? match[2]
+  const start = match.index + match[0].indexOf(literal)
+  const [first, unit] = literal.toLowerCase().split(/[- ]/)
+  const count = Number.isFinite(Number(literal)) ? Number(literal)
+    : tens.includes(first) ? (tens.indexOf(first) + 2) * 10 + (unit ? smallNumbers.indexOf(unit) : 0)
+    : smallNumbers.indexOf(first)
+  return { count, start, end: start + literal.length }
+}
+
 export class Splits {
   constructor(board, events) {
     this.board = board
@@ -51,7 +74,7 @@ export class Splits {
       !force &&
       settings.count === 6 &&
       settings.resolution === 512 &&
-      !settings.plan.trim()
+      !settings.prompt.trim()
     if (prepared) {
       const images = config.names.map((name, i) => ({
         name,
@@ -64,7 +87,7 @@ export class Splits {
     form.set("client_id", this.client)
     form.set("layers", settings.count)
     form.set("resolution", settings.resolution)
-    if (settings.plan.trim() || !source.example) form.set("plan", settings.plan)
+    if (settings.prompt.trim()) form.set("prompt", settings.prompt.trim())
     if (source.asset && !source.crop) form.set("asset", source.asset)
     else if (source.example) {
       form.set("example", "room-study")

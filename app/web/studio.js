@@ -1,6 +1,6 @@
 import { Board, bounds, newDocument, uid } from "./board.js"
 import { CanvasStore, createProject, request } from "./projects.js"
-import { Splits } from "./splits.js"
+import { requestedLayers, Splits } from "./splits.js"
 
 const $ = (id) => document.getElementById(id)
 const copyOf = (value) => JSON.parse(JSON.stringify(value))
@@ -10,6 +10,7 @@ let config,
   busy = false,
   ready = false,
   menu = false,
+  editingLayer = null,
   namingAction,
   previewUrl,
   clipboard,
@@ -84,6 +85,7 @@ async function restoreHistory(from, to) {
 }
 function dismiss() {
   menu = false
+  editingLayer = null
   $("query").value = ""
   $("suggestions").hidden = true
 }
@@ -95,6 +97,37 @@ function defaultCommand() {
   if (item?.crop) return "Copy layer"
   return item ? "Split into layers" : "Open canvas"
 }
+const promptField = $("split-prompt")
+for (let n = 1; n <= 32; n++)
+  $("count").add(new Option(n + (n === 1 ? " layer" : " layers"), String(n)))
+
+function splitImage() {
+  const item = board.selected.length === 1 ? board.items[0] : null
+  return !menu && !board.frame && item && !item.pending && (!item.crop || editingLayer === item.id)
+    ? item : null
+}
+function splitDraft(item) {
+  return item.split || { count: board.doc.settings.count, resolution: board.doc.settings.resolution, prompt: "" }
+}
+function editDraft(values) {
+  const item = splitImage()
+  if (!item) return
+  item.split = { ...splitDraft(item), ...values }
+  changed()
+}
+function openSplit(item) {
+  dismiss()
+  editingLayer = item.id
+  board.draw()
+  promptField.focus()
+}
+const submitSplit = attempt(async () => {
+  const item = splitImage()
+  if (!item || !promptField.reportValidity()) return
+  const draft = splitDraft(item)
+  board.el.focus({ preventScroll: true })
+  await splits.start(item, { ...draft, count: Number($("count").value) }, config, false)
+})
 function render() {
   $("empty").hidden = !ready || board.doc.objects.length > 0 || board.doc.frames.length > 0 || menu
   $("zoom").textContent = ready ? Math.round(board.camera.z * 100) + "%" : ""
@@ -102,6 +135,20 @@ function render() {
     b = board.selection
   form.hidden = !ready || board.drag?.moved || (!b && !menu)
   if (form.hidden) return
+  const image = splitImage()
+  form.classList.toggle("composing", !!image)
+  promptField.hidden = $("split-controls").hidden = !image
+  $("query").hidden = !!image
+  $("enter").setAttribute("aria-label", image ? "Split image" : "Run command")
+  if (image) {
+    const draft = splitDraft(image)
+    if (promptField.value !== draft.prompt) promptField.value = draft.prompt
+    const count = requestedLayers(draft.prompt)?.count ?? draft.count
+    $("count").value = String(count)
+    $("resolution").value = String(draft.resolution)
+    promptField.setCustomValidity($("count").value ? "" : "Choose a layer count from 1 to 32.")
+    $("suggestions").hidden = true
+  } else promptField.setCustomValidity("")
   $("query").placeholder = menu ? "Type a command…" : defaultCommand()
   const p = b
     ? board.screen({ x: b.x + b.w / 2, y: b.y + b.h })
@@ -149,6 +196,15 @@ async function activate(project) {
   dismiss()
   undo.length = redo.length = 0
   project.document = { ...newDocument(), ...project.document }
+  // Carry previously saved per-line instructions onto the images already on that canvas.
+  const previous = project.document.settings
+  if (previous.plan?.trim()) {
+    const prompt = previous.plan.split(/\r?\n/).filter((line) => line.trim())
+      .map((line, i) => `Layer ${i + 1}: ${line.trim()}`).join("\n")
+    for (const item of project.document.objects)
+      if (!item.split) item.split = { prompt, count: previous.count, resolution: previous.resolution }
+    delete previous.plan
+  }
   store.attach(project)
   updateLocation(project)
   status(idleHint)
@@ -248,7 +304,7 @@ async function importFiles(files, point) {
     n++
   }
   board.el.focus({ preventScroll: true })
-  status("Image added. Press Enter to split it.")
+  status("Type a split prompt, or press Enter for an automatic split.")
 }
 async function example() {
   const empty = !board.doc.objects.length
@@ -449,26 +505,22 @@ async function paste() {
   }
   throw new Error("Use your device’s Paste command or drop an image.")
 }
-function options() {
-  const s = board.doc.settings
-  $("count").value = s.count
-  $("resolution").value = s.resolution
-  $("plan").value = s.plan
-  $("option-error").textContent = ""
-  $("options").showModal()
-}
 function actions() {
   const list = [],
     add = (name, fn, aliases = []) => list.push({ name, fn, aliases })
   const item = board.items.length === 1 ? board.items[0] : null
   if (item && !board.frame && !item.pending) {
-    add("split into layers", () => splits.start(item, board.doc.settings, config, false), [
+    add("split into layers", () => openSplit(item), [
       "split",
       "separate",
       "separate layers",
     ])
     if (item.example)
-      add("run live split", () => splits.start(item, board.doc.settings, config, true), [
+      add("run live split", () => {
+        const draft = splitDraft(item)
+        const count = requestedLayers(draft.prompt)?.count ?? draft.count
+        return splits.start(item, { ...draft, count }, config, true)
+      }, [
         "run split",
       ])
   }
@@ -512,7 +564,6 @@ function actions() {
   }
   add("paste", paste)
   add("add image", () => $("file").click(), ["import"])
-  add("split settings", options, ["settings"])
   add("new canvas", () => createDialog())
   add("open canvas", openPicker, ["canvases", "switch canvas"])
   add("rename canvas", () =>
@@ -553,8 +604,25 @@ const run = attempt(async (value) => {
 })
 $("command").onsubmit = (e) => {
   e.preventDefault()
-  run($("query").value)
+  if (splitImage()) submitSplit()
+  else run($("query").value)
 }
+promptField.oninput = () => editDraft({ prompt: promptField.value })
+promptField.onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault()
+    $("command").requestSubmit()
+  }
+}
+$("count").onchange = () => {
+  const count = Number($("count").value)
+  const prompt = promptField.value
+  const mention = requestedLayers(prompt)
+  editDraft({ count, prompt: mention
+    ? prompt.slice(0, mention.start) + count + prompt.slice(mention.end)
+    : prompt })
+}
+$("resolution").onchange = () => editDraft({ resolution: Number($("resolution").value) })
 $("query").onfocus = () => {
   menu = true
   suggest()
@@ -578,21 +646,6 @@ $("name-form").onsubmit = (e) => {
       await namingAction(name)
       $("naming").close()
     })()
-}
-$("option-form").onsubmit = (e) => {
-  e.preventDefault()
-  const count = Number($("count").value),
-    plan = $("plan").value.trim()
-  if (plan && plan.split(/\r?\n/).filter((x) => x.trim()).length !== count) {
-    $("option-error").textContent =
-      "Use one instruction for each layer, or leave the instructions empty."
-    return
-  }
-  checkpoint()
-  board.doc.settings = { count, plan, resolution: Number($("resolution").value) }
-  changed()
-  $("options").close()
-  status("Split settings saved.")
 }
 document
   .querySelectorAll("[data-close]")
@@ -696,7 +749,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === "enter" && e.target === board.el) {
     e.preventDefault()
-    if (board.selection) run("")
+    if (splitImage()) submitSplit()
+    else if (board.selection) run("")
     else showCommands()
     return
   }
@@ -713,7 +767,12 @@ document.addEventListener("keydown", (e) => {
     nudge(...move.map((v) => v * (e.shiftKey ? 10 : 1)))
     return
   }
-  if (k === "/" || (/^[a-z]$/i.test(e.key) && e.target === board.el)) {
+  if (k !== "/" && e.key.length === 1 && e.target === board.el && splitImage()) {
+    e.preventDefault()
+    promptField.focus()
+    promptField.setRangeText(e.key, promptField.value.length, promptField.value.length, "end")
+    editDraft({ prompt: promptField.value })
+  } else if (k === "/" || (/^[a-z]$/i.test(e.key) && e.target === board.el)) {
     e.preventDefault()
     showCommands(k === "/" ? "" : e.key)
   }
@@ -774,10 +833,10 @@ async function init() {
         y: 0,
       }
       board.doc.objects.push(obj)
-      board.doc.settings = {
+      obj.split = {
         count: Number(s.count) || 6,
         resolution: Number(s.resolution) || 512,
-        plan: s.plan || "",
+        prompt: s.plan || "",
       }
       board.fit(obj)
       board.select([obj.id])

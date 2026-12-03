@@ -8,9 +8,9 @@ A standalone Pinokio app that separates an image into transparent PNG layers wit
 
 If you have the launcher ZIP, extract its `ming-layer-studio` folder into the `api` folder in your Pinokio home. Open **Ming Layer Studio** in Pinokio.
 
-Choose **Install** once, then **Start** and **Open Studio**. The three model files total 19.24 GB, plus the engine and Python dependencies. Installation resumes partial model downloads and checks the SHA-256 of each file.
+Choose **Install** once, then **Start** and **Open Studio**. The three model files total 19.24 GB, plus the engine and Python dependencies. Installation resumes partial model downloads and verifies the SHA-256 of each new or changed file. Updates skip model contents that were already verified and are unchanged.
 
-Drop or paste a PNG, JPEG or WebP onto the canvas. Select the image and press **Enter** to split it with Ming. Double-click empty space to add a background. Drag a layer onto it, or copy and paste the layer. **Try the room study** opens a room and a shoreline with a prepared six-layer split. Choose **Run live split** on the room to run the model yourself.
+Drop or paste a PNG, JPEG or WebP onto the canvas. Select the image, type what you want to separate, and press **Enter**. An empty prompt runs an automatic split. Double-click empty space to add a background. Drag a layer onto it, or copy and paste the layer. **Try the room study** opens a room and a shoreline with a prepared six-layer split. Choose **Run live split** on the room to run the model yourself.
 
 Shift-drag a selection box around objects and type **frame** to keep them together. Double-click the frame name to focus it and press **Enter** to export the composition as a PNG. Use **download original layer** for the full-size model output or **download layers** for the original ZIP.
 
@@ -18,7 +18,7 @@ Drag empty space to pan, or hold **Space** and drag anywhere. Trackpad scrolling
 
 Press **/** for commands. **New canvas**, **open canvas**, and **new canvas from selection** manage separate projects. Each canvas saves automatically in this installation. Canvas documents live in `app/data/user/canvases/`, imported images in `app/data/input/canvas-assets/`, and generated layers in `app/data/output/ming/`.
 
-**Split settings** accepts 1–32 layers and a working resolution of 512 or 1024. The 512 setting uses less memory. Leave the instructions empty for automatic separation or enter one description per layer. A description can include a target box in normalized 0–999 `[left, top, right, bottom]` coordinates. Output sizes follow Ming’s aspect-ratio presets. The layer ZIP excludes the leading full-image composite.
+The field under each image remembers its prompt, layer count (1–32), and resolution (512 or 1024). For example, type “Make three layers: the lamp, the table, and the background.” The count updates as you type and you can change it beside the prompt. Shift+Enter starts a new line. The 512 setting uses less memory. A description can include a target box in normalized 0–999 `[left, top, right, bottom]` coordinates. Output sizes follow Ming’s aspect-ratio presets. The layer ZIP excludes the leading full-image composite.
 
 For a discrete GPU with limited memory, choose **Start with CPU offload** in Pinokio to request ComfyUI’s low-VRAM mode and run the text encoder and VAE on the CPU. Apple Silicon uses shared memory. On the tested M1 Max, this option moved the VAE from Metal to the CPU. **Cancel split** stops the selected job.
 
@@ -34,7 +34,7 @@ On a 64 GB M1 Max, the six-layer room example at the 512 setting produced six 57
 
 ## Local API
 
-Use the URL shown by **Open Studio** as the base URL. `POST /studio/jobs` takes multipart form data and returns a job ID. Choose a source using an `image` file, an `asset` ID from `POST /studio/assets`, `example=room-study`, or `source_job` with the ID of an earlier upload. Supply `layers` (1–32), `resolution` (512 or 1024), and optionally `seed` and multiline `plan`. `GET /studio/jobs/{id}` returns `queued`, `running`, `done`, `error` or `interrupted`. A completed response includes an ordered `images` list and a `zip` URL. `GET /studio/health` reports the active device and memory counters.
+Use the URL shown by **Open Studio** as the base URL. `POST /studio/jobs` takes multipart form data and returns a job ID. Choose a source using an `image` file, an `asset` ID from `POST /studio/assets`, `example=room-study`, or `source_job` with the ID of an earlier upload. Supply `layers` (1–32), `resolution` (512 or 1024), and optionally `seed`. Send free-form instructions with `prompt`, or a legacy per-layer list with `plan`. `GET /studio/jobs/{id}` returns `queued`, `running`, `done`, `error` or `interrupted`. A completed response includes an ordered `images` list and a `zip` URL. `GET /studio/health` reports the active device and memory counters.
 
 ### curl
 

@@ -25,12 +25,20 @@
       </div>
       <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
       <form id="command" autocomplete="off" hidden>
+        <textarea id="split-prompt" rows="2" maxlength="32000" enterkeyhint="send"
+          placeholder="How should I split this?" aria-label="How should I split this?" hidden></textarea>
         <input
           id="query"
           aria-label="Canvas command"
           aria-controls="suggestions"
           spellcheck="false"
         />
+        <div id="split-controls" hidden>
+          <select id="count" aria-label="Layer count" title="Layer count"></select>
+          <select id="resolution" aria-label="Split resolution" title="Split resolution">
+            <option value="512">512 px</option><option value="1024">1024 px</option>
+          </select>
+        </div>
         <button type="submit" id="enter" aria-label="Run command">↵</button>
         <div id="suggestions" aria-label="Suggested commands" hidden></div>
       </form>
@@ -59,32 +67,6 @@
           <label>Canvas or frame name<input id="name" maxlength="120" required /></label>
           <div class="actions">
             <button type="button" data-close>Cancel</button><button class="primary">Save</button>
-          </div>
-        </form>
-      </dialog>
-      <dialog id="options">
-        <form id="option-form">
-          <h2>Split settings</h2>
-          <div class="columns">
-            <label>Layers<input id="count" type="number" min="1" max="32" required /></label
-            ><label
-              >Resolution<select id="resolution">
-                <option value="512">512 px</option>
-                <option value="1024">1024 px</option>
-              </select></label
-            >
-          </div>
-          <label
-            >Layer instructions<textarea
-              id="plan"
-              rows="5"
-              maxlength="32000"
-              placeholder="Optional · one line per layer"
-            ></textarea>
-          </label>
-          <p id="option-error" role="alert"></p>
-          <div class="actions">
-            <button type="button" data-close>Cancel</button><button class="primary">Apply</button>
           </div>
         </form>
       </dialog>

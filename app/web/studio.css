@@ -126,6 +126,35 @@ select:focus-visible {
 #query::placeholder {
   color: #53545c;
 }
+#command.composing {
+  width: min(340px, calc(100% - 16px));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 9px;
+}
+#split-prompt {
+  grid-column: 1 / -1;
+  width: 100%;
+  resize: none;
+  border: 0;
+  padding: 3px;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--blue);
+  line-height: 1.4;
+}
+#split-controls {
+  display: flex;
+  gap: 6px;
+}
+#split-controls select {
+  border: 0;
+  border-radius: 4px;
+  padding: 3px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12px;
+}
 #enter {
   border: 0;
   background: #edf0ff;
@@ -218,8 +247,7 @@ h2 {
   letter-spacing: -0.035em;
 }
 .dialog-head,
-.actions,
-.columns {
+.actions {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -227,9 +255,6 @@ h2 {
 .dialog-head {
   justify-content: space-between;
   margin-bottom: 12px;
-}
-.columns > * {
-  flex: 1;
 }
 .actions {
   justify-content: flex-end;
@@ -242,17 +267,12 @@ dialog label {
   font-size: 13px;
   margin-top: 13px;
 }
-dialog input,
-dialog textarea,
-dialog select {
+dialog input {
   border: 1px solid var(--line);
   border-radius: 5px;
   background: white;
   padding: 7px;
   width: 100%;
-}
-dialog textarea {
-  resize: vertical;
 }
 dialog button,
 dialog a {
@@ -274,9 +294,6 @@ dialog a.primary {
   max-height: 50dvh;
   overflow: auto;
 }
-#option-error {
-  color: #923827;
-}
 #png-preview {
   display: block;
   width: 100%;
@@ -293,9 +310,8 @@ dialog a.primary {
 }
 @media (max-width: 540px) {
   #query,
-  dialog input,
-  dialog textarea,
-  dialog select {
+  #split-prompt,
+  dialog input {
     font-size: 16px;
   }
   #enter,

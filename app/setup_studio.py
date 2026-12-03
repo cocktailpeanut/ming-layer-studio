@@ -2,10 +2,12 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT / "engine"
@@ -48,6 +50,59 @@ def install_runtime():
     run(uv, "pip", "install", "--python", PYTHON, *options, "-r", ENGINE / "requirements.txt", "torch==2.12.1")
 
 
+def model_stamp(path, entry):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    if stat.st_size != entry["bytes"]:
+        return None
+    return [entry["sha256"], stat.st_size, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns]
+
+
+def receipt_path(folder, entry):
+    return folder / ".studio-verified" / (entry["path"] + ".json")
+
+
+def write_atomic(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        out.write(text)
+    temporary = Path(out.name)
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def adopt_previous_install():
+    # Older releases wrote .ready only after checking all three SHA-256s.
+    # Match the Hub receipt to today's manifest before trusting that older check.
+    ready = ROOT / ".ready"
+    if not ready.is_file() or ready.read_text().strip() != ENGINE_SHA:
+        return
+    verified_at = ready.stat().st_mtime_ns
+    config = json.loads((ROOT / "models.json").read_text())
+    folder = DATA / "models"
+    for entry in config["files"]:
+        receipt = receipt_path(folder, entry)
+        if receipt.exists():
+            continue
+        stamp = model_stamp(folder / entry["path"], entry)
+        if stamp is None or max(stamp[-2:]) > verified_at:
+            continue
+        hub = folder / ".cache/huggingface/download" / (entry["path"] + ".metadata")
+        try:
+            revision, digest, timestamp = hub.read_text().splitlines()[:3]
+            downloaded = float(timestamp)
+        except (OSError, ValueError):
+            continue
+        if (revision == config["revision"] and digest == entry["sha256"]
+                and math.isfinite(downloaded) and max(stamp[-2:]) / 1e9 <= downloaded
+                and hub.stat().st_mtime_ns <= verified_at):
+            write_atomic(receipt, json.dumps(stamp))
+
+
 def install_models():
     config = json.loads((ROOT / "models.json").read_text())
     folder = DATA / "models"
@@ -59,9 +114,14 @@ def install_models():
     for index, entry in enumerate(files, start=1):
         path = folder / entry["path"]
         print(f"Model {index} of {len(files)}: {path.name} ({entry['bytes'] / 1e9:.2f} GB)", flush=True)
+        receipt = receipt_path(folder, entry)
+        stamp = model_stamp(path, entry)
+        if stamp is not None and receipt.is_file() and receipt.read_bytes() == json.dumps(stamp).encode():
+            print("Already verified and unchanged. Skipping.", flush=True)
+            continue
         if path.is_file():
             print("Checking existing file...", flush=True)
-            if file_matches(path, entry):
+            if verify_file(path, entry, receipt):
                 print("Verified existing file.", flush=True)
                 continue
         download = ("hf", "download", config["repository"], entry["path"],
@@ -69,21 +129,25 @@ def install_models():
         print("Downloading " + path.name, flush=True)
         run(*download, env=env)
         print("Checking " + path.name, flush=True)
-        if not file_matches(path, entry):
+        if not verify_file(path, entry, receipt):
             print("Retrying the damaged or incomplete file " + path.name, flush=True)
             run(*download, "--force-download", env=env)
-            if not file_matches(path, entry):
+            if not verify_file(path, entry, receipt):
                 raise RuntimeError("The downloaded file failed its integrity check: " + path.name)
 
 
-def file_matches(path, entry):
-    if not path.is_file() or path.stat().st_size != entry["bytes"]:
+def verify_file(path, entry, receipt):
+    stamp = model_stamp(path, entry)
+    if stamp is None:
         return False
     digest = hashlib.sha256()
     with path.open("rb") as source:
         for block in iter(lambda: source.read(8 * 1024 * 1024), b""):
             digest.update(block)
-    return digest.hexdigest() == entry["sha256"]
+    if digest.hexdigest() != entry["sha256"] or model_stamp(path, entry) != stamp:
+        return False
+    write_atomic(receipt, json.dumps(stamp))
+    return True
 
 
 def main():
@@ -98,6 +162,7 @@ def main():
             run(sys.executable, "-u", Path(__file__).resolve())
         return
 
+    adopt_previous_install()
     if args.stage in (None, "runtime"):
         (ROOT / ".ready").unlink(missing_ok=True)
         for name in ("input", "output", "temp", "user"):
@@ -107,9 +172,7 @@ def main():
             return
 
     install_models()
-    marker = ROOT / ".ready.tmp"
-    marker.write_text(ENGINE_SHA + "\n")
-    marker.replace(ROOT / ".ready")
+    write_atomic(ROOT / ".ready", ENGINE_SHA + "\n")
     print("Ming Layer Studio is installed.", flush=True)
 
 

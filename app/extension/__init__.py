@@ -210,13 +210,16 @@ async def create_job(request):
         if not 0 <= seed <= 2**53 - 1:
             raise ValueError("Choose a seed from 0 to 9007199254740991.")
         raw_plan = str(fields.get("plan", "")).strip()
-        if len(raw_plan) > 32000:
+        instructions = str(fields.get("prompt", "")).strip()
+        if max(len(raw_plan), len(instructions)) > 32000:
             raise ValueError("Shorten the layer instructions to 32,000 characters.")
+        if instructions and raw_plan:
+            raise ValueError("Supply either a split prompt or a per-layer plan.")
         plan = [line.strip() for line in raw_plan.splitlines() if line.strip()]
         upload = fields.get("image")
         prior = fields.get("source_job")
         example = fields.get("example") == "room-study" and not prior and getattr(upload, "file", None) is None
-        if example and "plan" not in fields and layers == len(PRESETS["example"]["plan"]):
+        if example and not instructions and "plan" not in fields and layers == len(PRESETS["example"]["plan"]):
             plan = PRESETS["example"]["plan"]
         if plan and len(plan) != layers:
             raise ValueError("Enter one instruction per layer, or leave the instructions empty.")
@@ -251,7 +254,9 @@ async def create_job(request):
     _, output_h, output_w = min(PRESETS["buckets"][str(resolution)],
                                 key=lambda entry: abs(entry[0] - height / width))
     prompt = f"Decompose this image into {layers} layers."
-    if plan:
+    if instructions:
+        prompt += "\n\n" + instructions
+    elif plan:
         prompt = (f"Decompose this image into {layers} layers with the following specifications:\n\n"
                   f"Number of layers: {layers}\n" +
                   "\n".join(f"Layer {n}: {description}" for n, description in enumerate(plan, 1)))

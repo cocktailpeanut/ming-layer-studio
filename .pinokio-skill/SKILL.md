@@ -14,7 +14,7 @@ version: 4ff9e84
 
 ## Runtime Inputs
 
-`layers` is an integer between 1 and 32. `resolution` accepts 512 or 1024. Optional `plan` text provides one instruction per layer. Optional `seed` controls the noise seed. The room-study reference has six named layers and uses seed 42 in the browser.
+`layers` is an integer between 1 and 32. `resolution` accepts 512 or 1024. Optional `prompt` accepts free-form split instructions. Alternatively, `plan` accepts one instruction per layer. Optional `seed` controls the noise seed. The room-study reference has six named layers and uses seed 42 in the browser.
 
 ## Outputs
 
