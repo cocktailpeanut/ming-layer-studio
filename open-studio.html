@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Open Ming Layer Studio</title>
+  <p role="status">Opening Ming Layer Studio…</p>
+  <script type="module">
+    // This document shares the launcher's hostname, including its choice of loopback alias.
+    const app = location.pathname.split("/").at(-2)
+    try {
+      const response = await fetch("/apps/status/" + app, { cache: "no-store" })
+      if (!response.ok) throw new Error("Could not read the launcher status. Reopen Open Studio.")
+      const status = await response.json()
+      if (!status.running || !status.ready_url) throw new Error("Start Ming Layer Studio in Pinokio.")
+      const engine = new URL(status.ready_url)
+      if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+        engine.hostname = location.hostname
+        location.replace(engine.href)
+      } else {
+        const shared = (status.external_ready_urls || []).map(entry => new URL(entry.url))
+        const target = shared.find(url => url.hostname === location.hostname)
+        if (!target) throw new Error("Open Pinokio on localhost or enable network sharing for this studio.")
+        location.replace(target.href)
+      }
+    } catch (error) {
+      document.querySelector('[role="status"]').textContent = error.message
+    }
+  </script>
+</html>

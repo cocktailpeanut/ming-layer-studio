@@ -1,0 +1,5 @@
+{
+  "title": "Ming Layer Studio",
+  "description": "Separate a flat image into editable transparent PNG layers with Ming Image 0.2 Design-Layer and a private ComfyUI engine.",
+  "icon": "icon.png"
+}

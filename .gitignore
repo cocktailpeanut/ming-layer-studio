@@ -1,0 +1,10 @@
+app/env/
+app/engine/
+app/data/
+app/.ready
+app/.ready.tmp
+__pycache__/
+*.pyc
+logs/
+ENVIRONMENT
+.DS_Store

@@ -1,0 +1,9 @@
+{
+  "repository": "Comfy-Org/Ming-Image",
+  "revision": "82a2cc98f20a923cd9c1c154112cb5a9c9a21a66",
+  "files": [
+    {"path":"diffusion_models/ming_image_0.2_design_layer_int8_convrot.safetensors","bytes":6175255481,"sha256":"b5fab38660e0350634a199a04f39b019ec5fe0d134b60934a3541bf28dd5b86f"},
+    {"path":"text_encoders/ming_image_0.2_ling_mini_2.0_layer_w4a8.safetensors","bytes":12813574339,"sha256":"9a150919e3066f65d6612a46c501980c7c248e80f1c08859030fec9092e436f6"},
+    {"path":"vae/ming_image_vae_bf16.safetensors","bytes":253816696,"sha256":"7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a"}
+  ]
+}
